@@ -230,7 +230,7 @@ adminCatalogRoute.post("/subcategories", async (c) => {
   if (!body.categoryId || !body.label) {
     return c.json({ success: false, message: "categoryId and label are required." }, 400);
   }
-  const subcategory = await createSubcategory({
+  const created = await createSubcategory({
     categoryId: body.categoryId,
     label: body.label,
     slug: body.slug,
@@ -238,8 +238,11 @@ adminCatalogRoute.post("/subcategories", async (c) => {
     metaDescription: parseOptionalString(body.metaDescription),
     sortOrder: body.sortOrder,
   });
+  if (!created.ok) {
+    return c.json({ success: false, message: created.message, field: created.field }, created.status);
+  }
   scheduleStorefrontPublish("subcategory create");
-  return c.json({ success: true, subcategory });
+  return c.json({ success: true, subcategory: created.subcategory });
 });
 
 adminCatalogRoute.get("/subcategories/:id", async (c) => {

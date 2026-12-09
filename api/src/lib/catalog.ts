@@ -1,4 +1,4 @@
-import type { BrandTier } from "@prisma/client";
+import type { BrandTier, Subcategory } from "@prisma/client";
 import { getPrisma } from "./db.js";
 import { navBrands } from "../../../shared/nav-brands.js";
 
@@ -605,19 +605,41 @@ export async function createSubcategory(input: {
   metaTitle?: string | null;
   metaDescription?: string | null;
   sortOrder?: number;
-}) {
+}): Promise<
+  | { ok: true; subcategory: Subcategory }
+  | { ok: false; status: 400 | 404 | 409; field: "label" | "slug" | "categoryId"; message: string }
+> {
   const prisma = getPrisma();
   if (!prisma) throw new Error("Database unavailable");
-  return prisma.subcategory.create({
+  const label = input.label.trim();
+  if (!label) return { ok: false, status: 400, field: "label", message: "Name is required." };
+  const slug = slugify(input.slug || label);
+  if (!slug) return { ok: false, status: 400, field: "slug", message: "Slug is required." };
+  const category = await prisma.category.findUnique({ where: { id: input.categoryId } });
+  if (!category) return { ok: false, status: 404, field: "categoryId", message: "Category not found." };
+  const clash = await prisma.subcategory.findFirst({
+    where: { categoryId: input.categoryId, slug },
+    select: { id: true },
+  });
+  if (clash) {
+    return {
+      ok: false,
+      status: 409,
+      field: "slug",
+      message: `A subcategory with the slug "${slug}" already exists under ${category.label}.`,
+    };
+  }
+  const subcategory = await prisma.subcategory.create({
     data: {
       categoryId: input.categoryId,
-      label: input.label.trim(),
-      slug: slugify(input.slug || input.label),
+      label,
+      slug,
       metaTitle: input.metaTitle?.trim() || null,
       metaDescription: input.metaDescription?.trim() || null,
       sortOrder: input.sortOrder ?? 0,
     },
   });
+  return { ok: true, subcategory };
 }
 
 export async function updateSubcategory(
